@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retro 4-Spieler Baseball</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #2e7d32;
+            color: white;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+
+        #scoreboard {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .player-card {
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px 15px;
+            border-radius: 8px;
+            border: 2px solid transparent;
+            min-width: 100px;
+        }
+
+        .player-card.active {
+            border-color: #ffeb3b;
+            box-shadow: 0 0 10px #ffeb3b;
+            background: rgba(0, 0, 0, 0.8);
+        }
+
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 500px;
+            background: radial-gradient(circle, #558b2f 40%, #3e2723 100%);
+            margin: 0 auto;
+            border: 5px solid #fff;
+            border-radius: 12px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        /* Spielfeld-Elemente */
+        #pitcher {
+            position: absolute;
+            top: 100px;
+            left: 385px;
+            width: 30px;
+            height: 30px;
+            background: #ff5722;
+            border-radius: 50%;
+        }
+
+        #batter-zone {
+            position: absolute;
+            bottom: 50px;
+            left: 375px;
+            width: 50px;
+            height: 50px;
+            border: 3px dashed rgba(255,255,255,0.5);
+            border-radius: 50%;
+        }
+
+        #ball {
+            position: absolute;
+            top: 115px;
+            left: 395px;
+            width: 12px;
+            height: 12px;
+            background: #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5);
+            display: none;
+        }
+
+        #bat {
+            position: absolute;
+            bottom: 65px;
+            left: 350px;
+            width: 60px;
+            height: 15px;
+            background: #d7ccc8;
+            border-radius: 4px;
+            transform-origin: right center;
+            transform: rotate(-45deg);
+            display: block;
+        }
+
+        /* UI Overlays */
+        #status-text {
+            font-size: 24px;
+            font-weight: bold;
+            margin-top: 15px;
+            height: 30px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+        }
+
+        #controls-hint {
+            margin-top: 10px;
+            color: #e0e0e0;
+            font-size: 14px;
+        }
+
+        .btn {
+            background: #ff9800;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            transition: 0.2s;
+        }
+
+        .btn:hover {
+            background: #f57c00;
+            transform: scale(1.05);
+        }
+
+        #game-over-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>⚾ Grand Slam Showdown ⚾</h1>
+    
+    <div id="scoreboard">
+        <div class="player-card active" id="p1-card"><h3>Spieler 1</h3><p>Runs: <span id="p1-score">0</span></p><p>Strikes: <span id="p1-strikes">0</span>/3</p></div>
+        <div class="player-card" id="p2-card"><h3>Spieler 2</h3><p>Runs: <span id="p2-score">0</span></p><p>Strikes: <span id="p2-strikes">0</span>/3</p></div>
+        <div class="player-card" id="p3-card"><h3>Spieler 3</h3><p>Runs: <span id="p3-score">0</span></p><p>Strikes: <span id="p3-strikes">0</span>/3</p></div>
+        <div class="player-card" id="p4-card"><h3>Spieler 4</h3><p>Runs: <span id="p4-score">0</span></p><p>Strikes: <span id="p4-strikes">0</span>/3</p></div>
+    </div>
+
+    <div id="game-container">
+        <div id="pitcher"></div>
+        <div id="ball"></div>
+        <div id="batter-zone"></div>
+        <div id="bat"></div>
+
+        <div id="game-over-screen">
+            <h2>Spiel Vorbei!</h2>
+            <div id="winner-text" style="font-size: 24px; color: #ffeb3b; margin-bottom: 20px;"></div>
+            <button class="btn" onclick="resetGame()">Nochmal spielen</button>
+        </div>
+    </div>
+
+    <div id="status-text">Drücke "LEERTASTE" oder klicke, um den Ball zu werfen!</div>
+    <div id="controls-hint">Steuerung: <b>LEERTASTE</b> oder <b>Mausklick</b> zum Werfen & Schlagen!</div>
+
+    <script>
+        // Spiel-Variablen
+        let players = [
+            { id: 1, runs: 0, strikes: 0 },
+            { id: 2, runs: 0, strikes: 0 },
+            { id: 3, runs: 0, strikes: 0 },
+            { id: 4, runs: 0, strikes: 0 }
+        ];
+        let activePlayerIndex = 0;
+        let gameState = 'IDLE'; // IDLE, PITCHED, SWUNG, OVER
+        
+        // Ball & Schläger Physik
+        let ballX = 395, ballY = 115;
+        let ballSpeedY = 0;
+        let ballSize = 12;
+        let pitchAnimation;
+
+        // DOM Elemente
+        const ballEl = document.getElementById('ball');
+        const batEl = document.getElementById('bat');
+        const statusEl = document.getElementById('status-text');
+
+        // Event Listener für Tastatur und Klicks
+        window.addEventListener('keydown', function(e) {
+            if (e.code === 'Space') {
+                e.preventDefault(); // Verhindert das Scrollen der Seite
+                handleAction();
+            }
+        });
+
+        document.getElementById('game-container').addEventListener('click', handleAction);
+
+        function handleAction() {
+            if (gameState === 'IDLE') {
+                throwBall();
+            } else if (gameState === 'PITCHED') {
+                swingBat();
+            }
+        }
+
+        function throwBall() {
+            gameState = 'PITCHED';
+            statusEl.innerText = "Der Ball fliegt! SCHLAG JETZT!";
+            
+            // Ball zurücksetzen
+            ballX = 395;
+            ballY = 115;
+            ballSize = 12;
+            ballEl.style.display = 'block';
+            
+            // Zufällige Geschwindigkeit für die Schwierigkeit
+            ballSpeedY = 4 + Math.random() * 5; 
+
+            animatePitch();
+        }
+
+        function animatePitch() {
+            if (gameState !== 'PITCHED') return;
+
+            ballY += ballSpeedY;
+            // Der Ball wird größer, je näher er kommt (3D Effekt)
+            ballSize += 0.15; 
+
+            ballEl.style.top = ballY + 'px';
+            ballEl.style.width = ballSize + 'px';
+            ballEl.style.height = ballSize + 'px';
+
+            // Wenn der Ball die Schlagzone verpasst
+            if (ballY > 480) {
+                strike("Vorbeigeflogen! Strike!");
+            } else {
+                pitchAnimation = requestAnimationFrame(animatePitch);
+            }
+        }
+
+        function swingBat() {
+            gameState = 'SWUNG';
+            cancelAnimationFrame(pitchAnimation);
+
+            // Schläger-Animation (Drehung)
+            batEl.style.transform = "rotate(45deg)";
+            
+            // Timing überprüfen (Schlagzone liegt bei Y-Koordinate 400 bis 450)
+            setTimeout(() => {
+                if (ballY >= 390 && ballY <= 450) {
+                    hit();
+                } else {
+                    strike("Zu früh oder zu spät! Strike!");
+                }
+                
+                // Schläger wieder zurücksetzen
+                setTimeout(() => {
+                    batEl.style.transform = "rotate(-45deg)";
+                    if (gameState !== 'OVER') {
+                        gameState = 'IDLE';
+                        statusEl.innerText = "Nächster Wurf: Drücke Leertaste...";
+                    }
+                }, 400);
+            }, 50);
+        }
+
+        function hit() {
+            // Punktevergabe je nachdem wie perfekt das Timing war
+            let precision = Math.abs(ballY - 420);
+            let points = 1;
+            let hitType = "Single Hit!";
+
+            if (precision < 8) {
+                points = 4;
+                hitType = "💥 HOMERUN! 💥";
+            } else if (precision < 18) {
+                points = 2;
+                hitType = "Double Hit!";
+            }
+
+            players[activePlayerIndex].runs += points;
+            statusEl.style.color = "#ffeb3b";
+            statusEl.innerText = hitType + " +" + points + " Run(s)!";
+            
+            ballEl.style.display = 'none';
+            updateUI();
+        }
+
+        function strike(message) {
+            players[activePlayerIndex].strikes++;
+            statusEl.style.color = "#ff5722";
+            statusEl.innerText = message;
+            ballEl.style.display = 'none';
+            
+            updateUI();
+
+            if (players[activePlayerIndex].strikes >= 3) {
+                nextPlayer();
+            } else {
+                if (gameState !== 'OVER') {
+                    gameState = 'IDLE';
+                }
+            }
+        }
+
+        function nextPlayer() {
+            activePlayerIndex++;
+            statusEl.style.color = "#fff";
+
+            if (activePlayerIndex >= players.length) {
+                gameOver();
+            } else {
+                statusEl.innerText = `Spieler ${activePlayerIndex} ist OUT! Spieler ${activePlayerIndex + 1} ist dran!`;
+                gameState = 'IDLE';
+                updateUI();
+            }
+        }
+
+        function updateUI() {
+            for (let i = 0; i < 4; i++) {
+                const card = document.getElementById(`p${i+1}-card`);
+                document.getElementById(`p${i+1}-score`).innerText = players[i].runs;
+                document.getElementById(`p${i+1}-strikes`).innerText = players[i].strikes;
+                
+                if (i === activePlayerIndex && gameState !== 'OVER') {
+                    card.classList.add('active');
+                } else {
+                    card.classList.remove('active');
+                }
+            }
+        }
+
+        function gameOver() {
+            gameState = 'OVER';
+            document.getElementById('game-over-screen').style.display = 'flex';
+            
+            // Gewinner ermitteln
+            let maxRuns = -1;
+            let winner = '';
+            
+            players.forEach(p => {
+                if (p.runs > maxRuns) {
+                    maxRuns = p.runs;
+                    winner = `Spieler ${p.id}`;
+                } else if (p.runs === maxRuns) {
+                    winner += ` & Spieler ${p.id}`; // Unentschieden
+                }
+            });
+
+            document.getElementById('winner-text').innerText = `${winner} gewinnt mit ${maxRuns} Runs!`;
+        }
+
+        function resetGame() {
+            players = [
+                { id: 1, runs: 0, strikes: 0 },
+                { id: 2, runs: 0, strikes: 0 },
+                { id: 3, runs: 0, strikes: 0 },
+                { id: 4, runs: 0, strikes: 0 }
+            ];
+            activePlayerIndex = 0;
+            gameState = 'IDLE';
+            statusEl.style.color = "#fff";
+            statusEl.innerText = "Spieler 1 fängt an! Drücke Leertaste...";
+            document.getElementById('game-over-screen').style.display = 'none';
+            ballEl.style.display = 'none';
+            updateUI();
+        }
+    </script>
+</body>
+</html>
